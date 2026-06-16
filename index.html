@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>台灣廣播線上聽 - 黑金版</title>
+    <!-- 引入 HLS.js 以支援 Android 播放 m3u8 廣播串流 -->
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0; padding: 0;
+            background-color: #121212; /* 深邃黑底色 */
+            color: #e5e5e5; /* 淺灰白文字，防刺眼 */
+            padding-bottom: 120px; /* 預留底部播放列的空間 */
+            -webkit-font-smoothing: antialiased;
+        }
+        
+        /* 頂部導航列 */
+        header {
+            background-color: #000000;
+            color: #d4af37; /* 經典金 */
+            padding: 1.25rem 1rem;
+            text-align: center;
+            font-size: 1.25rem;
+            font-weight: bold;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            border-bottom: 2px solid #d4af37;
+            box-shadow: 0 4px 15px rgba(212, 175, 55, 0.15);
+            letter-spacing: 1px;
+        }
+        
+        .container {
+            padding: 1rem;
+            max-width: 600px;
+            margin: 0 auto;
+        }
+        
+        /* 群組標題 */
+        .section-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: #d4af37; /* 金色標題 */
+            margin-top: 1.5rem;
+            margin-bottom: 0.75rem;
+            border-bottom: 1px solid #333333;
+            padding-bottom: 0.5rem;
+            letter-spacing: 0.5px;
+        }
+        
+        .station-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.6rem;
+        }
+        
+        /* 電台按鈕 */
+        .station-btn {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #1e1e1e; /* 深灰卡片 */
+            color: #e5e5e5;
+            padding: 1rem 1.25rem;
+            border-radius: 0.75rem;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.5);
+            border: 1px solid #2a2a2a;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .station-btn:active {
+            background-color: #2a2a2a;
+            transform: scale(0.98);
+        }
+        
+        /* 播放中(選中)的電台樣式 */
+        .station-btn.active {
+            border-color: #d4af37;
+            background-color: #2a2411; /* 帶有金色的深底色 */
+            color: #d4af37;
+        }
+        .station-name {
+            font-size: 1.05rem;
+            font-weight: 500;
+        }
+        
+        .icon-container {
+            width: 24px; height: 24px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .station-icon {
+            width: 20px; height: 20px;
+            color: #666666;
+        }
+        .station-btn.active .station-icon {
+            display: none;
+        }
+        
+        /* 播放時的金色波紋動畫 */
+        @keyframes pulse {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(212, 175, 55, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 8px rgba(212, 175, 55, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(212, 175, 55, 0); }
+        }
+        .playing-indicator {
+            display: none;
+            width: 12px; height: 12px;
+            background-color: #d4af37;
+            border-radius: 50%;
+        }
+        .station-btn.active .playing-indicator {
+            display: block;
+            animation: pulse 1.5s infinite;
+        }
+
+        /* 底部固定播放列 */
+        #player-bar {
+            position: fixed;
+            bottom: 0; left: 0; right: 0;
+            background: rgba(18, 18, 18, 0.95); /* 半透明黑 */
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            box-shadow: 0 -4px 20px rgba(0,0,0,0.8);
+            border-top: 1px solid #333333;
+            padding: 1rem 1.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 20;
+            border-top-left-radius: 1.25rem;
+            border-top-right-radius: 1.25rem;
+            padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+        }
+        .player-info {
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+            flex: 1;
+        }
+        .now-playing {
+            font-weight: 700;
+            color: #d4af37; /* 金色字體 */
+            font-size: 1.1rem;
+        }
+        .status {
+            font-size: 0.85rem;
+            color: #888888;
+        }
+        .controls {
+            margin-left: 1rem;
+        }
+        
+        /* 播放按鈕 */
+        .play-btn {
+            background: #d4af37; /* 金色背景 */
+            color: #000000; /* 黑色圖示 */
+            border: none;
+            border-radius: 50%;
+            width: 54px; height: 54px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(212, 175, 55, 0.25);
+            outline: none;
+            transition: all 0.2s ease;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .play-btn:active {
+            transform: scale(0.92);
+        }
+        
+        /* 暫停狀態的按鈕 (黑底金邊) */
+        .play-btn.playing {
+            background: #1a1a1a; 
+            color: #d4af37; /* 金色圖示 */
+            border: 2px solid #d4af37;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+        }
+        .play-btn svg {
+            width: 28px; height: 28px;
+            fill: currentColor;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        廣播線上聽
+    </header>
+
+    <div class="container" id="stations-container">
+        <!-- JavaScript 動態注入電台列表 -->
+    </div>
+
+    <!-- 底部播放控制器 -->
+    <div id="player-bar">
+        <div class="player-info">
+            <div class="now-playing" id="now-playing-text">尚未選擇電台</div>
+            <div class="status" id="status-text">點擊上方列表開始收聽</div>
+        </div>
+        <div class="controls">
+            <button class="play-btn" id="play-btn" onclick="togglePlay()">
+                <svg viewBox="0 0 24 24">
+                    <path d="M8 5v14l11-7z"/>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <audio id="audio-player" preload="none"></audio>
+
+    <script>
+        const stations = [
+            // 1. 台南分台
+            { id: 'pbs-tainan', name: '警廣 台南分台', url: 'https://stream.pbs.gov.tw/live/TNS/playlist.m3u8', type: 'hls', category: 'tainan' },
+            // 2. 全國台
+            { id: 'pbs-national', name: '警廣 全國治安交通網', url: 'https://stream.pbs.gov.tw/live/PBS/playlist.m3u8', type: 'hls', category: 'national' },
+            // 3. 中廣
+            { id: 'bcc-news', name: '中廣新聞網', url: 'https://stream.rcs.revma.com/78fm9wyy2tzuv', type: 'audio', category: 'bcc' },
+            { id: 'bcc-pop', name: '中廣流行網', url: 'https://stream.rcs.revma.com/s1zttsg3qtzuv', type: 'audio', category: 'bcc' },
+            { id: 'bcc-music', name: '中廣音樂網 (iRadio)', url: 'https://stream.rcs.revma.com/ndk05tyy2tzuv', type: 'audio', category: 'bcc' },
+            // 4. 其他分台
+            { id: 'pbs-taipei', name: '警廣 台北分台', url: 'https://stream.pbs.gov.tw/live/TPS/playlist.m3u8', type: 'hls', category: 'other' },
+            { id: 'pbs-taichung', name: '警廣 台中分台', url: 'https://stream.pbs.gov.tw/live/TCS/playlist.m3u8', type: 'hls', category: 'other' },
+            { id: 'pbs-kaohsiung', name: '警廣 高雄分台', url: 'https://stream.pbs.gov.tw/live/KSS/playlist.m3u8', type: 'hls', category: 'other' },
+            { id: 'pbs-yilan', name: '警廣 宜蘭分台', url: 'https://stream.pbs.gov.tw/live/ILS/playlist.m3u8', type: 'hls', category: 'other' },
+            { id: 'pbs-hualien', name: '警廣 花蓮分台', url: 'https://stream.pbs.gov.tw/live/HLS/playlist.m3u8', type: 'hls', category: 'other' },
+            { id: 'pbs-taitung', name: '警廣 台東分台', url: 'https://stream.pbs.gov.tw/live/TTS/playlist.m3u8', type: 'hls', category: 'other' }
+        ];
+
+        const categories = [
+            { id: 'tainan', title: '【警廣】台南分台' },
+            { id: 'national', title: '【警廣】全國台' },
+            { id: 'bcc', title: '【中廣】BCC' },
+            { id: 'other', title: '【警廣】其他分台' }
+        ];
+
+        const container = document.getElementById('stations-container');
+        
+        categories.forEach(cat => {
+            const title = document.createElement('div');
+            title.className = 'section-title';
+            title.textContent = cat.title;
+            container.appendChild(title);
+            
+            const list = document.createElement('div');
+            list.className = 'station-list';
+            
+            const catStations = stations.filter(s => s.category === cat.id);
+            catStations.forEach(station => {
+                const btn = document.createElement('div');
+                btn.className = 'station-btn';
+                btn.id = 'btn-' + station.id;
+                btn.onclick = () => playStation(station.id);
+                
+                btn.innerHTML = `
+                    <span class="station-name">${station.name}</span>
+                    <div class="icon-container">
+                        <svg class="station-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"></path>
+                        </svg>
+                        <div class="playing-indicator"></div>
+                    </div>
+                `;
+                list.appendChild(btn);
+            });
+            container.appendChild(list);
+        });
+
+        let currentHls = null;
+        const audioElement = document.getElementById('audio-player');
+        const playBtn = document.getElementById('play-btn');
+        const nowPlayingText = document.getElementById('now-playing-text');
+        const statusText = document.getElementById('status-text');
+
+        let isPlaying = false;
+        let currentStation = null;
+
+        const playIcon = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+        const pauseIcon = '<svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
+
+        function playStation(stationId) {
+            const station = stations.find(s => s.id === stationId);
+            if (!station) return;
+
+            if (currentStation && currentStation.id === stationId) {
+                togglePlay();
+                return;
+            }
+
+            currentStation = station;
+            
+            document.querySelectorAll('.station-btn').forEach(btn => btn.classList.remove('active'));
+            document.getElementById('btn-' + stationId).classList.add('active');
+            
+            nowPlayingText.textContent = station.name;
+            statusText.textContent = "連線中...";
+
+            if (currentHls) {
+                currentHls.destroy();
+                currentHls = null;
+            }
+            audioElement.pause();
+            audioElement.removeAttribute('src');
+            audioElement.load();
+
+            if (station.type === 'hls') {
+                if (Hls.isSupported()) {
+                    currentHls = new Hls();
+                    currentHls.loadSource(station.url);
+                    currentHls.attachMedia(audioElement);
+                    currentHls.on(Hls.Events.MANIFEST_PARSED, function() {
+                        audioElement.play().catch(console.error);
+                    });
+                    currentHls.on(Hls.Events.ERROR, function(event, data) {
+                        if (data.fatal) {
+                            statusText.textContent = "載入失敗，可能目前無訊號";
+                            isPlaying = false;
+                            updatePlayButton();
+                        }
+                    });
+                } else if (audioElement.canPlayType('application/vnd.apple.mpegurl')) {
+                    audioElement.src = station.url;
+                    audioElement.addEventListener('loadedmetadata', function() {
+                        audioElement.play().catch(console.error);
+                    });
+                } else {
+                    statusText.textContent = "您的瀏覽器不支援此廣播格式";
+                    return;
+                }
+            } else {
+                audioElement.src = station.url;
+                audioElement.play().catch(console.error);
+            }
+            
+            isPlaying = true;
+            updatePlayButton();
+        }
+
+        function togglePlay() {
+            if (!currentStation) return;
+            
+            if (isPlaying) {
+                audioElement.pause();
+            } else {
+                audioElement.play().catch(console.error);
+            }
+        }
+
+        audioElement.addEventListener('play', () => {
+            isPlaying = true;
+            statusText.textContent = "正在播放 (Live)";
+            updatePlayButton();
+        });
+
+        audioElement.addEventListener('pause', () => {
+            isPlaying = false;
+            statusText.textContent = "已暫停";
+            updatePlayButton();
+        });
+
+        audioElement.addEventListener('waiting', () => {
+            statusText.textContent = "網路緩衝中...";
+        });
+
+        audioElement.addEventListener('error', () => {
+            statusText.textContent = "無法播放此電台 (訊號錯誤或連線中斷)";
+            isPlaying = false;
+            updatePlayButton();
+        });
+
+        function updatePlayButton() {
+            if (isPlaying) {
+                playBtn.classList.add('playing');
+                playBtn.innerHTML = pauseIcon;
+            } else {
+                playBtn.classList.remove('playing');
+                playBtn.innerHTML = playIcon;
+            }
+        }
+    </script>
+</body>
+</html>
