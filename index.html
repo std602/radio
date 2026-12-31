@@ -93,7 +93,7 @@ a{color:inherit}
 <p id="hint">播放後可鎖定螢幕繼續收聽</p>
 <a id="backup" hidden target="_blank" rel="noopener">改用警廣官網收聽 ↗</a>
 <footer>依<a href="https://www.pbs.npa.gov.tw/ch/app/programList/list?module=programlist&amp;id=18112" target="_blank" rel="noopener">警廣節目表</a>顯示，實際播出以電臺為準</footer>
-<audio preload="none"></audio>
+<audio autoplay playsinline preload="auto"></audio>
 </main>
 <script>
 const stations=[
@@ -163,16 +163,18 @@ for(let i=0;i<13;i++){
  bar.style.animationDuration=(.28+i%5*.093)+'s'
  $('.wave').append(bar)
 }
+loadGuide()
 setInterval(loadGuide,3600000)
 setInterval(refresh,15000)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
-let watchdog, prepared=false, retries=0
+let autoPending=false
+let watchdog, prepared=false, retries=0, starting=false
 function display(status,message='播放後可鎖定螢幕繼續收聽'){
  if(!wanted || status==='播放中'){
    clearTimeout(watchdog)
    watchdog=null
  }else if(!watchdog){
-   watchdog=setTimeout(()=>fail('連線逾時'),20000)
+   watchdog=setTimeout(()=>fail('連線逾時'),12000)
  }
  const ready=status==='點一下開始收聽'||status==='播放受限'
  $('article').classList.toggle('ready',ready)
@@ -187,7 +189,8 @@ function display(status,message='播放後可鎖定螢幕繼續收聽'){
  if(session) session.playbackState=wanted?'playing':'paused'
 }
 function stop(status='已暫停',message){
- prepared=false
+ prepared=starting=false
+ audio.autoplay=false
  attempt++
  wanted=false
  audio.pause()
@@ -198,25 +201,31 @@ function stop(status='已暫停',message){
  display(status,message)
 }
 function pause(){
+ starting=false
+ audio.autoplay=false
  wanted=false
  audio.pause()
  display('已暫停','點播放鍵返回即時直播')
 }
-function fail(reason='連線失敗'){
+function fail(reason='連線失敗',detail=''){
  if(!wanted)return
  if(!retries){
    retries++
-   start(index,false,true)
- }else stop(reason,'請點播放鍵重試，或改用警廣官網')
+   start(index,autoPending,true)
+ }else stop(reason,(detail?detail+'。':'')+'點播放鍵重試，或改用警廣官網')
 }
 function playSource(automatic){
  const token=attempt
+ autoPending=automatic
+ starting=false
  audio.play().catch(error=>{
    if(token!==attempt || !wanted)return
-   if(error.name!=='NotAllowedError')return fail()
+   if(error.name!=='NotAllowedError')return fail('連線失敗',error.name)
    if(!automatic)return stop('播放受限','請用 Safari 或 Chrome 開啟，或改用警廣官網')
    // Keep the attached source so the next tap calls play within the gesture.
+   audio.autoplay=false
    wanted=false
+   autoPending=false
    prepared=true
    hls?.stopLoad()
    display('點一下開始收聽','瀏覽器已擋下自動播放，請點面板或橘色按鈕')
@@ -225,14 +234,18 @@ function playSource(automatic){
 function resume(){
  if(!prepared || audio.error)return start()
  prepared=false
+ retries=0
  wanted=true
  display('連線中…','正在連接警廣直播')
  hls?.startLoad()
  playSource(false)
 }
 function start(i=index,automatic=false,reconnecting=false){
+ autoPending=automatic
  if(!reconnecting)retries=0
- stop()
+ if(attempt)stop()
+ else attempt++
+ audio.autoplay=automatic
  index=(i+stations.length)%stations.length
  const [id,name,city]=stations[index]
  menu.selectedIndex=index
@@ -248,24 +261,40 @@ function start(i=index,automatic=false,reconnecting=false){
  const token=attempt
  wanted=true
  display(reconnecting?'重新連線中…':'連線中…','正在連接警廣直播')
- if(nativeHls) audio.src=url
- else if(window.Hls?.isSupported()){
+ if(window.Hls?.isSupported()){
    hls=new Hls()
    hls.on(Hls.Events.ERROR,(_,data)=>{
-     if(token===attempt && wanted && data.fatal)queueMicrotask(()=>{if(token===attempt)fail()})
+     if(token!==attempt || !data.fatal)return
+     const detail=data.type===Hls.ErrorTypes.NETWORK_ERROR?'直播網路異常':'音訊載入異常'
+     queueMicrotask(()=>{
+       if(token!==attempt)return
+       if(prepared)prepared=false
+       else fail('連線失敗',detail+' ('+data.details+')')
+     })
    })
-   hls.loadSource(url)
+   if(automatic){
+     starting=true
+     hls.once(Hls.Events.MANIFEST_PARSED,()=>{
+       if(token===attempt && wanted && starting)playSource(true)
+     })
+   }
    hls.attachMedia(audio)
- }else return stop('無法載入','請重新整理網頁或使用最新版 Safari、Chrome')
+   hls.loadSource(url)
+   if(automatic)return
+ }else if(nativeHls) audio.src=url
+ else return stop('無法載入','請重新整理網頁或使用最新版 Safari、Chrome')
  playSource(automatic)
 }
 audio.onplaying=()=>{
+ audio.autoplay=false
  if(wanted){
+   starting=false
+   autoPending=false
    display('播放中')
  }
 }
 audio.onwaiting=()=>{if(wanted)display('緩衝中…','正在接收直播訊號')}
-audio.onerror=()=>{if(wanted && audio.error)fail()}
+audio.onerror=()=>{if(wanted && audio.error)fail('連線失敗','音訊錯誤 '+audio.error.code)}
 audio.onended=()=>{if(wanted)fail()}
 audio.onpause=()=>{if(wanted && audio.paused && !audio.error)pause()}
 const prev=()=>start(index-1),next=()=>start(index+1)
@@ -274,28 +303,39 @@ $('.screen').onclick=()=>{
 }
 $('#prev').onclick=prev
 $('#next').onclick=next
-$('#toggle').onclick=()=>wanted?pause():resume()
+$('#toggle').onclick=()=>starting?playSource(false):wanted?pause():resume()
 menu.onchange=()=>start(menu.selectedIndex)
 if(session){
  for(const [action,fn] of Object.entries({play:resume,pause,stop:()=>stop(),previoustrack:prev,nexttrack:next})){
    try{session.setActionHandler(action,fn)}catch{}
  }
 }
-// Start audio immediately, independently of the schedule.
-if(nativeHls) start(0,true)
+// Avoid timing out while the browser defers playback in a background tab.
+function launch(){
+ if(attempt || wanted)return
+ if(document.hidden){
+   document.addEventListener('visibilitychange',launch,{once:true})
+   return
+ }
+ start(0,true)
+}
+// Prefer native HLS on Apple devices for background audio.
+if(nativeHls && /Apple/.test(navigator.vendor)) launch()
 else{
  const script=document.createElement('script')
  const controls=document.querySelectorAll('button,select')
  controls.forEach(control=>control.disabled=true)
  function loaded(){
    controls.forEach(control=>control.disabled=false)
-   start(0,true)
+   launch()
  }
  script.src='https://cdn.jsdelivr.net/npm/hls.js@1.6.13/dist/hls.min.js'
- script.onload=loaded
- script.onerror=loaded
+ const timeout=setTimeout(loaded,8000)
+ script.onload=script.onerror=()=>{
+   clearTimeout(timeout)
+   loaded()
+ }
  document.head.append(script)
 }
-loadGuide()
 </script>
 </html>
