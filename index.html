@@ -64,6 +64,15 @@ a{color:inherit}
 @media(prefers-color-scheme:dark){body{background:#0a181e;color:#fffbf2}label{background:#182e38;border-color:#354851}p,footer{color:#bbcdcf}}
 @media(max-height:740px){main{padding:12px}header{margin-bottom:12px}.grille{display:none}.screen{padding:10px}h1{font-size:29px;margin:3px 0}label{margin-top:17px}p{margin-top:10px}}
 @media(prefers-reduced-motion:reduce){*,:after,:before{animation:none!important;transition:none!important}}
+.ready .screen{cursor:pointer}
+.ready #state{color:#ffb383;font-weight:700}
+.ready #state:before{background:#ff9056}
+.ready .controls{gap:3%}
+.ready #toggle{width:140px;max-width:55%;border-radius:40px;display:flex;align-items:center;justify-content:center;font:bold 17px system-ui}
+.ready #toggle:after{content:"開始收聽"}
+.ready #toggle svg{width:26px}
+#backup{display:block;text-align:center;padding:12px;font-weight:700}
+#backup[hidden]{display:none}
 </style>
 <main>
 <header><span><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="3" fill="currentColor"/><path d="M10 10Q5 16 10 22M22 10Q27 16 22 22M6 6Q-3 16 6 26M26 6Q35 16 26 26"/></svg>警廣隨身聽</span><small>PBS / TW</small></header>
@@ -86,6 +95,7 @@ a{color:inherit}
 </article>
 <label><span><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>切換頻道</span><span id="selected"></span><select aria-label="切換警廣頻道"></select></label>
 <p id="hint">播放後可鎖定螢幕繼續收聽</p>
+<a id="backup" hidden target="_blank" rel="noopener">改用警廣官網收聽 ↗</a>
 <footer>依<a href="https://www.pbs.npa.gov.tw/ch/app/programList/list?module=programlist&amp;id=18112" target="_blank" rel="noopener">警廣節目表</a>顯示，實際播出以電臺為準</footer>
 <audio preload="none"></audio>
 </main>
@@ -161,12 +171,23 @@ loadGuide()
 setInterval(loadGuide,3600000)
 setInterval(refresh,15000)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
+let watchdog
 function display(status,message='播放後可鎖定螢幕繼續收聽'){
+ if(!wanted || status==='播放中'){
+   clearTimeout(watchdog)
+   watchdog=null
+ }else if(!watchdog){
+   watchdog=setTimeout(()=>stop('連線逾時','請點播放鍵重試，或改用警廣官網'),20000)
+ }
+ const ready=status==='點一下開始收聽'||status==='播放受限'
+ $('article').classList.toggle('ready',ready)
+ $('#backup').hidden=!['播放受限','連線逾時','連線失敗','無法載入'].includes(status)
+ $('#backup').href='https://www.pbs.gov.tw/live/index.html?name='+stations[index][0]
  $('article').classList.toggle('busy',wanted && status!=='播放中')
  $('#state').textContent=status
  $('#hint').textContent=message
  $('article').classList.toggle('playing',status==='播放中')
- $('#toggle').ariaLabel=wanted?'暫停':'播放'
+ $('#toggle').setAttribute('aria-label',wanted?'暫停':ready?'開始收聽':'播放')
  $('#icon').setAttribute('d',wanted?'M8 6h5v20H8ZM19 6h5v20h-5Z':'M10 5L26 16 10 27Z')
  if(session) session.playbackState=wanted?'playing':'paused'
 }
@@ -188,7 +209,7 @@ function pause(){
 function fail(){
  stop('連線失敗','請檢查網路，點播放鍵重試或切換頻道')
 }
-function start(i=index){
+function start(i=index,automatic=false){
  stop()
  index=(i+stations.length)%stations.length
  const [id,name,city]=stations[index]
@@ -214,7 +235,10 @@ function start(i=index){
  }else return stop('無法載入','請重新整理網頁或使用最新版 Safari、Chrome')
  audio.play().catch(error=>{
    if(token!==attempt || !wanted)return
-   if(error.name==='NotAllowedError') stop('等待播放','點一下播放鍵，開始收聽'+name)
+   if(error.name==='NotAllowedError'){
+     if(automatic) stop('點一下開始收聽','瀏覽器已擋下自動播放，請點面板或橘色按鈕')
+     else stop('播放受限','請用 Safari 或 Chrome 開啟，或改用警廣官網')
+   }
    else fail()
  })
 }
@@ -224,6 +248,9 @@ audio.onerror=()=>{if(wanted && audio.error)fail()}
 audio.onended=()=>{if(wanted)fail()}
 audio.onpause=()=>{if(wanted && audio.paused && !audio.error)pause()}
 const prev=()=>start(index-1),next=()=>start(index+1)
+$('.screen').onclick=()=>{
+ if($('article').classList.contains('ready')) start()
+}
 $('#prev').onclick=prev
 $('#next').onclick=next
 $('#toggle').onclick=()=>wanted?pause():start()
@@ -233,11 +260,11 @@ if(session){
    try{session.setActionHandler(action,fn)}catch{}
  }
 }
-if(nativeHls) start()
+if(nativeHls) start(0,true)
 else{
  const script=document.createElement('script')
  script.src='https://cdn.jsdelivr.net/npm/hls.js@1.6.13/dist/hls.min.js'
- script.onload=script.onerror=()=>start(index)
+ script.onload=script.onerror=()=>start(index,true)
  document.head.append(script)
 }
 </script>
