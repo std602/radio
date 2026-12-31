@@ -15,3 +15,9 @@
 台南台（預設）・全國網・台北台・台中台・高雄台・宜蘭台・花蓮台・台東台
 
 本專案為非官方播放器，直播串流由[警察廣播電臺](https://www.pbs.gov.tw/)提供。
+
+## 節目資訊
+
+播放器依[警廣官方節目表](https://www.pbs.npa.gov.tw/ch/app/programList/list?module=programlist&id=18112)與台灣時間顯示目前節目、主持人及下一檔節目。進度按相鄰兩檔的開播時間估算，臨時插播以電臺為準。音柱是播放狀態動畫。
+
+GitHub Actions 每天台灣時間 03:17 排程執行 `python3 schedule.py`，需要 Python 3 和 curl。完整取得八台的一週資料後才會覆寫 `schedule.json`。抓取失敗時保留上次版本。

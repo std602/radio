@@ -34,12 +34,48 @@ select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:18px
 label:focus-within{outline:3px solid #db552b}
 p{text-align:center;font-size:14px;color:#50636a;margin:18px 0 0}
 @media(max-height:680px){.grille{display:none}h1{margin-top:14px}.dial{margin:20px 0}article{padding:20px}}
+article{padding:17px;background:repeating-linear-gradient(0deg,#fff1 0,transparent 1px 3px),linear-gradient(125deg,#36515e,#162c38 60%,#233f49);box-shadow:inset 0 2px 3px #ffffff65,0 5px #0b1b22,0 16px 30px #152d3833}
+.screen{padding:16px;border-radius:16px;background:linear-gradient(155deg,#ffffff12 40%,transparent 40.4%),linear-gradient(#071a20,#122e34);box-shadow:inset 0 3px 9px #0009,0 1px #ffffff50;animation:boot .45s ease-out}
+h1{margin:10px 0 0;font-size:36px}
+#show{font-size:21px;color:#ffd09b;line-height:1.3;display:block;margin:12px 0 4px;overflow-wrap:anywhere}
+#host,#upcoming{font-size:14px;color:#c4d5d5}
+#upcoming{margin-top:10px}
+#timeline{display:flex;align-items:center;gap:10px;margin-top:12px;font:13px monospace}
+#timeline[hidden]{display:none}
+progress{width:0;flex:1;height:5px;appearance:none;border:0;background:#42565b;border-radius:6px;overflow:hidden;accent-color:#ff9957}
+progress::-webkit-progress-bar{background:#42565b}
+progress::-webkit-progress-value{background:#ff9957}
+.wave{display:flex;align-items:center;gap:3px;height:22px}
+.wave i{width:3px;background:#ff9f60;height:100%;border-radius:4px;transform:scaleY(.15)}
+.playing i{animation:bounce .55s infinite alternate ease-in-out}
+.playing #state:before,.busy #state:before{animation:pulse 1.6s infinite alternate}
+.busy #state:before{background:#ffc676;animation-duration:.45s}
+.dial{margin:22px 6px 15px;padding-top:29px}
+.dial:after{height:33px;transition:left .45s cubic-bezier(.25,1.5,.55,1)}
+.grille{margin-top:21px;height:26px;filter:drop-shadow(0 1px #ffffff35)}
+#toggle{width:78px;height:78px;background:linear-gradient(#ff915e,#ff612b);box-shadow:inset 0 2px #ffc297,0 4px #aa411b,0 7px 10px #0006}
+#toggle:active{transform:translateY(3px);box-shadow:0 1px #aa411b}
+label{padding:14px}
+footer{text-align:center;font-size:12px;margin-top:9px;color:#50636a}
+a{color:inherit}
+@keyframes pulse{to{opacity:.45}}
+@keyframes bounce{to{transform:scaleY(1)}}
+@keyframes boot{from{opacity:.4;transform:translateY(5px)}}
+@media(prefers-color-scheme:dark){body{background:#0a181e;color:#fffbf2}label{background:#182e38;border-color:#354851}p,footer{color:#bbcdcf}}
+@media(max-height:740px){main{padding:12px}header{margin-bottom:12px}.grille{display:none}.screen{padding:10px}h1{font-size:29px;margin:3px 0}label{margin-top:17px}p{margin-top:10px}}
+@media(prefers-reduced-motion:reduce){*,:after,:before{animation:none!important;transition:none!important}}
 </style>
 <main>
 <header><span><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="3" fill="currentColor"/><path d="M10 10Q5 16 10 22M22 10Q27 16 22 22M6 6Q-3 16 6 26M26 6Q35 16 26 26"/></svg>警廣隨身聽</span><small>PBS / TW</small></header>
 <article>
-<section><span id="state" role="status">準備中</span><small>LIVE RADIO</small></section>
+<div class="screen">
+<section><span id="state" role="status">準備中</span><div class="wave" aria-hidden="true"></div></section>
 <h1 id="station"></h1><b id="city"></b>
+<strong id="show"></strong>
+<div id="host"></div>
+<div id="timeline" hidden><span id="from"></span><progress aria-label="節目進度"></progress><span id="until"></span></div>
+<div id="upcoming"></div>
+</div>
 <div class="dial" aria-hidden="true"><span>01</span><span>02</span><span>03</span><span>04</span><span>05</span><span>06</span><span>07</span><span>08</span></div>
 <div class="controls">
 <button id="prev" aria-label="上一台"><svg viewBox="0 0 24 24"><path d="M5 5v14M19 5L9 12l10 7Z" fill="currentColor"/></svg></button>
@@ -50,6 +86,7 @@ p{text-align:center;font-size:14px;color:#50636a;margin:18px 0 0}
 </article>
 <label><span><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>切換頻道</span><span id="selected"></span><select aria-label="切換警廣頻道"></select></label>
 <p id="hint">播放後可鎖定螢幕繼續收聽</p>
+<footer>依<a href="https://www.pbs.npa.gov.tw/ch/app/programList/list?module=programlist&amp;id=18112" target="_blank" rel="noopener">警廣節目表</a>顯示，實際播出以電臺為準</footer>
 <audio preload="none"></audio>
 </main>
 <script>
@@ -62,7 +99,70 @@ const audio=$('audio'), menu=$('select'), session=navigator.mediaSession
 const nativeHls=audio.canPlayType('application/vnd.apple.mpegurl')
 let index=0,hls,wanted=false,attempt=0
 stations.forEach(([,name],i)=>menu.add(new Option(name,i)))
+let guide={}, metadataKey=''
+function currentSlot(week,now=Date.now()){
+ if(!week)return
+ const local=new Date(now+8*3600000)
+ const day=(local.getUTCDay()+6)%7
+ const minute=local.getUTCHours()*60+local.getUTCMinutes()+local.getUTCSeconds()/60
+ let current
+ for(const delta of [-1,0,1]){
+   for(const [time,title,host] of week[(day+delta+7)%7]){
+     const [h,m]=time.split(':').map(Number)
+     const start=delta*1440+h*60+m
+     if(start>minute){
+       if(!current)return
+       return {...current,end:time,next:title,progress:(minute-current.start)/(start-current.start)}
+     }
+     current={time,title,host,start}
+   }
+ }
+}
+function refresh(){
+ const [code,name]=stations[index]
+ const slot=currentSlot(guide[code])
+ $('#show').textContent=slot?.title||'警廣線上直播'
+ $('#host').textContent=slot?.host?'主持人 · '+slot.host:''
+ $('#timeline').hidden=!slot
+ $('#upcoming').textContent=slot?'下一檔 · '+slot.next:'節目表暫無資料'
+ if(slot){
+   $('#from').textContent=slot.time
+   $('#until').textContent=slot.end
+   $('progress').value=slot.progress
+ }
+ const key=code+slot?.title+slot?.host
+ if(session && window.MediaMetadata && key!==metadataKey){
+   session.metadata=new MediaMetadata({title:slot?.title||'警廣 '+name,artist:slot?['警廣 '+name,slot.host].filter(Boolean).join(' · '):'警察廣播電臺'})
+   metadataKey=key
+ }
+}
+async function loadGuide(){
+ // Actions commits can skip Pages builds. Prefer the main branch, then the bundled copy.
+ for(const url of ['https://raw.githubusercontent.com/std602/radio/main/schedule.json','./schedule.json']){
+   try{
+     const response=await fetch(url,{signal:window.AbortSignal?.timeout?.(6000)})
+     if(!response.ok)continue
+     const data=await response.json()
+     if(!stations.every(([id])=>data[id]?.length===7 && data[id].every(day=>
+       Array.isArray(day)&&day.length&&day.every(row=>Array.isArray(row)&&typeof row[0]==='string'))))continue
+     guide=data
+     refresh()
+     return
+   }catch{}
+ }
+}
+for(let i=0;i<13;i++){
+ const bar=document.createElement('i')
+ bar.style.animationDelay=-(i*0.37)+'s'
+ bar.style.animationDuration=(.28+i%5*.093)+'s'
+ $('.wave').append(bar)
+}
+loadGuide()
+setInterval(loadGuide,3600000)
+setInterval(refresh,15000)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
 function display(status,message='播放後可鎖定螢幕繼續收聽'){
+ $('article').classList.toggle('busy',wanted && status!=='播放中')
  $('#state').textContent=status
  $('#hint').textContent=message
  $('article').classList.toggle('playing',status==='播放中')
@@ -97,7 +197,10 @@ function start(i=index){
  $('#selected').textContent=name+' ﹀'
  $('#city').textContent=city
  $('.dial').style.setProperty('--pos',4+index*92/(stations.length-1)+'%')
- if(session && window.MediaMetadata) session.metadata=new MediaMetadata({title:'警廣 '+name,artist:'警察廣播電臺'})
+ refresh()
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+   $('#station').animate?.([{opacity:.3,transform:'translateX(12px)'},{opacity:1,transform:'none'}],{duration:260})
+ }
  const url='https://stream.pbs.gov.tw/live/'+id+'/playlist.m3u8'
  const token=attempt
  wanted=true
