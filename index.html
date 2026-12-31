@@ -93,7 +93,7 @@ a{color:inherit}
 <p id="hint">播放後可鎖定螢幕繼續收聽</p>
 <a id="backup" hidden target="_blank" rel="noopener">改用警廣官網收聽 ↗</a>
 <footer>依<a href="https://www.pbs.npa.gov.tw/ch/app/programList/list?module=programlist&amp;id=18112" target="_blank" rel="noopener">警廣節目表</a>顯示，實際播出以電臺為準</footer>
-<audio autoplay playsinline preload="auto"></audio>
+<audio preload="none"></audio>
 </main>
 <script>
 const stations=[
@@ -163,11 +163,10 @@ for(let i=0;i<13;i++){
  bar.style.animationDuration=(.28+i%5*.093)+'s'
  $('.wave').append(bar)
 }
-loadGuide()
 setInterval(loadGuide,3600000)
 setInterval(refresh,15000)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
-let watchdog, prepared=false, retries=0, starting=false
+let watchdog, prepared=false, retries=0
 function display(status,message='播放後可鎖定螢幕繼續收聽'){
  if(!wanted || status==='播放中'){
    clearTimeout(watchdog)
@@ -188,8 +187,7 @@ function display(status,message='播放後可鎖定螢幕繼續收聽'){
  if(session) session.playbackState=wanted?'playing':'paused'
 }
 function stop(status='已暫停',message){
- prepared=starting=false
- audio.autoplay=false
+ prepared=false
  attempt++
  wanted=false
  audio.pause()
@@ -200,8 +198,6 @@ function stop(status='已暫停',message){
  display(status,message)
 }
 function pause(){
- starting=false
- audio.autoplay=false
  wanted=false
  audio.pause()
  display('已暫停','點播放鍵返回即時直播')
@@ -215,13 +211,11 @@ function fail(reason='連線失敗'){
 }
 function playSource(automatic){
  const token=attempt
- starting=false
  audio.play().catch(error=>{
    if(token!==attempt || !wanted)return
    if(error.name!=='NotAllowedError')return fail()
    if(!automatic)return stop('播放受限','請用 Safari 或 Chrome 開啟，或改用警廣官網')
    // Keep the attached source so the next tap calls play within the gesture.
-   audio.autoplay=false
    wanted=false
    prepared=true
    hls?.stopLoad()
@@ -238,9 +232,7 @@ function resume(){
 }
 function start(i=index,automatic=false,reconnecting=false){
  if(!reconnecting)retries=0
- if(attempt)stop()
- else attempt++
- audio.autoplay=automatic
+ stop()
  index=(i+stations.length)%stations.length
  const [id,name,city]=stations[index]
  menu.selectedIndex=index
@@ -256,28 +248,19 @@ function start(i=index,automatic=false,reconnecting=false){
  const token=attempt
  wanted=true
  display(reconnecting?'重新連線中…':'連線中…','正在連接警廣直播')
- if(window.Hls?.isSupported() && !(reconnecting && nativeHls)){
+ if(nativeHls) audio.src=url
+ else if(window.Hls?.isSupported()){
    hls=new Hls()
    hls.on(Hls.Events.ERROR,(_,data)=>{
      if(token===attempt && wanted && data.fatal)queueMicrotask(()=>{if(token===attempt)fail()})
    })
-   if(automatic){
-     starting=true
-     hls.once(Hls.Events.MANIFEST_PARSED,()=>{
-       if(token===attempt && wanted && starting)playSource(true)
-     })
-   }
-   hls.attachMedia(audio)
    hls.loadSource(url)
-   if(automatic)return
- }else if(nativeHls) audio.src=url
- else return stop('無法載入','請重新整理網頁或使用最新版 Safari、Chrome')
+   hls.attachMedia(audio)
+ }else return stop('無法載入','請重新整理網頁或使用最新版 Safari、Chrome')
  playSource(automatic)
 }
 audio.onplaying=()=>{
- audio.autoplay=false
  if(wanted){
-   starting=false
    display('播放中')
  }
 }
@@ -291,36 +274,28 @@ $('.screen').onclick=()=>{
 }
 $('#prev').onclick=prev
 $('#next').onclick=next
-$('#toggle').onclick=()=>starting?playSource(false):wanted?pause():resume()
+$('#toggle').onclick=()=>wanted?pause():resume()
 menu.onchange=()=>start(menu.selectedIndex)
 if(session){
  for(const [action,fn] of Object.entries({play:resume,pause,stop:()=>stop(),previoustrack:prev,nexttrack:next})){
    try{session.setActionHandler(action,fn)}catch{}
  }
 }
-// Avoid timing out while the browser defers playback in a background tab.
-function launch(){
- if(attempt || wanted)return
- if(document.hidden){
-   document.addEventListener('visibilitychange',launch,{once:true})
-   return
- }
- start(0,true)
-}
-// Prefer native HLS on Apple devices for background audio.
-if(nativeHls && /Apple/.test(navigator.vendor)) launch()
+// Start audio immediately, independently of the schedule.
+if(nativeHls) start(0,true)
 else{
  const script=document.createElement('script')
  const controls=document.querySelectorAll('button,select')
  controls.forEach(control=>control.disabled=true)
  function loaded(){
    controls.forEach(control=>control.disabled=false)
-   launch()
+   start(0,true)
  }
  script.src='https://cdn.jsdelivr.net/npm/hls.js@1.6.13/dist/hls.min.js'
  script.onload=loaded
  script.onerror=loaded
  document.head.append(script)
 }
+loadGuide()
 </script>
 </html>
