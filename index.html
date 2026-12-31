@@ -168,7 +168,7 @@ setInterval(loadGuide,3600000)
 setInterval(refresh,15000)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
 let autoPending=false
-let watchdog, prepared=false, retries=0, starting=false
+let watchdog, prepared=false, retries=0, starting=false, lastStop=0
 function display(status,message='播放後可鎖定螢幕繼續收聽'){
  if(!wanted || status==='播放中'){
    clearTimeout(watchdog)
@@ -189,6 +189,7 @@ function display(status,message='播放後可鎖定螢幕繼續收聽'){
  if(session) session.playbackState=wanted?'playing':'paused'
 }
 function stop(status='已暫停',message){
+ lastStop=Date.now()
  prepared=starting=false
  audio.autoplay=false
  attempt++
@@ -205,6 +206,7 @@ function pause(){
  audio.autoplay=false
  wanted=false
  audio.pause()
+ hls?.stopLoad()
  display('已暫停','點播放鍵返回即時直播')
 }
 function fail(reason='連線失敗',detail=''){
@@ -232,13 +234,8 @@ function playSource(automatic){
  })
 }
 function resume(){
- if(!prepared || audio.error)return start()
- prepared=false
- retries=0
- wanted=true
- display('連線中…','正在連接警廣直播')
- hls?.startLoad()
- playSource(false)
+ // Always reconnect fresh: a prepared/paused source can be stale and fail.
+ start()
 }
 function start(i=index,automatic=false,reconnecting=false){
  autoPending=automatic
@@ -290,13 +287,14 @@ audio.onplaying=()=>{
  if(wanted){
    starting=false
    autoPending=false
+   retries=0
    display('播放中')
  }
 }
 audio.onwaiting=()=>{if(wanted)display('緩衝中…','正在接收直播訊號')}
-audio.onerror=()=>{if(wanted && audio.error)fail('連線失敗','音訊錯誤 '+audio.error.code)}
+audio.onerror=()=>{if(wanted && audio.error && Date.now()-lastStop>1000)fail('連線失敗','音訊錯誤 '+audio.error.code)}
 audio.onended=()=>{if(wanted)fail()}
-audio.onpause=()=>{if(wanted && audio.paused && !audio.error)pause()}
+audio.onpause=()=>{if(wanted && audio.paused && !audio.error && Date.now()-lastStop>1000)pause()}
 const prev=()=>start(index-1),next=()=>start(index+1)
 $('.screen').onclick=()=>{
  if($('article').classList.contains('ready')) resume()
