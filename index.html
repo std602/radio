@@ -40,7 +40,7 @@ p{text-align:center;font-size:14px;color:#50636a;margin:18px 0 0}
 <article>
 <section><span id="state" role="status">準備中</span><small>LIVE RADIO</small></section>
 <h1 id="station"></h1><b id="city"></b>
-<div class="dial" aria-hidden="true"><span>01</span><span>02</span><span>03</span><span>04</span><span>05</span><span>06</span><span>07</span></div>
+<div class="dial" aria-hidden="true"><span>01</span><span>02</span><span>03</span><span>04</span><span>05</span><span>06</span><span>07</span><span>08</span></div>
 <div class="controls">
 <button id="prev" aria-label="上一台"><svg viewBox="0 0 24 24"><path d="M5 5v14M19 5L9 12l10 7Z" fill="currentColor"/></svg></button>
 <button id="toggle" aria-label="播放"><svg viewBox="0 0 32 32"><path id="icon" d="M10 5L26 16 10 27Z"/></svg></button>
@@ -55,7 +55,7 @@ p{text-align:center;font-size:14px;color:#50636a;margin:18px 0 0}
 <script>
 const stations=[
  ['TNS','台南台','TAINAN'],['PBS','全國網','NATIONAL'],['TPS','台北台','TAIPEI'],
- ['TCS','台中台','TAICHUNG'],['KSS','高雄台','KAOHSIUNG'],['HLS','花蓮台','HUALIEN'],['TTS','台東台','TAITUNG']
+ ['TCS','台中台','TAICHUNG'],['KSS','高雄台','KAOHSIUNG'],['ELS','宜蘭台','YILAN'],['HLS','花蓮台','HUALIEN'],['TTS','台東台','TAITUNG']
 ]
 const $=s=>document.querySelector(s)
 const audio=$('audio'), menu=$('select'), session=navigator.mediaSession
@@ -96,7 +96,7 @@ function start(i=index){
  $('#station').textContent=name
  $('#selected').textContent=name+' ﹀'
  $('#city').textContent=city
- $('.dial').style.setProperty('--pos',4+index*92/6+'%')
+ $('.dial').style.setProperty('--pos',4+index*92/(stations.length-1)+'%')
  if(session && window.MediaMetadata) session.metadata=new MediaMetadata({title:'警廣 '+name,artist:'警察廣播電臺'})
  const url='https://stream.pbs.gov.tw/live/'+id+'/playlist.m3u8'
  const token=attempt
