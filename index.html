@@ -211,9 +211,10 @@ function pause(){
 }
 function fail(reason='連線失敗',detail=''){
  if(!wanted)return
- if(!retries){
+ if(retries<2){
    retries++
-   start(index,autoPending,true)
+   const token=attempt
+   setTimeout(()=>{if(wanted && token===attempt)start(index,autoPending,true)},800)
  }else stop(reason,(detail?detail+'。':'')+'點播放鍵重試，或改用警廣官網')
 }
 function playSource(automatic){
