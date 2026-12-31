@@ -171,13 +171,13 @@ loadGuide()
 setInterval(loadGuide,3600000)
 setInterval(refresh,15000)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
-let watchdog
+let watchdog, prepared=false, retries=0, starting=false
 function display(status,message='播放後可鎖定螢幕繼續收聽'){
  if(!wanted || status==='播放中'){
    clearTimeout(watchdog)
    watchdog=null
  }else if(!watchdog){
-   watchdog=setTimeout(()=>stop('連線逾時','請點播放鍵重試，或改用警廣官網'),20000)
+   watchdog=setTimeout(()=>fail('連線逾時'),20000)
  }
  const ready=status==='點一下開始收聽'||status==='播放受限'
  $('article').classList.toggle('ready',ready)
@@ -192,6 +192,7 @@ function display(status,message='播放後可鎖定螢幕繼續收聽'){
  if(session) session.playbackState=wanted?'playing':'paused'
 }
 function stop(status='已暫停',message){
+ prepared=starting=false
  audio.autoplay=false
  attempt++
  wanted=false
@@ -203,16 +204,45 @@ function stop(status='已暫停',message){
  display(status,message)
 }
 function pause(){
+ starting=false
  audio.autoplay=false
  wanted=false
  audio.pause()
  display('已暫停','點播放鍵返回即時直播')
 }
-function fail(){
- stop('連線失敗','請檢查網路，點播放鍵重試或切換頻道')
+function fail(reason='連線失敗'){
+ if(!wanted)return
+ if(!retries){
+   retries++
+   start(index,false,true)
+ }else stop(reason,'請點播放鍵重試，或改用警廣官網')
 }
-function start(i=index,automatic=false){
- if(!automatic || attempt) stop()
+function playSource(automatic){
+ const token=attempt
+ starting=false
+ audio.play().catch(error=>{
+   if(token!==attempt || !wanted)return
+   if(error.name!=='NotAllowedError')return fail()
+   if(!automatic)return stop('播放受限','請用 Safari 或 Chrome 開啟，或改用警廣官網')
+   // Keep the attached source so the next tap calls play within the gesture.
+   audio.autoplay=false
+   wanted=false
+   prepared=true
+   hls?.stopLoad()
+   display('點一下開始收聽','瀏覽器已擋下自動播放，請點面板或橘色按鈕')
+ })
+}
+function resume(){
+ if(!prepared || audio.error)return start()
+ prepared=false
+ wanted=true
+ display('連線中…','正在連接警廣直播')
+ hls?.startLoad()
+ playSource(false)
+}
+function start(i=index,automatic=false,reconnecting=false){
+ if(!reconnecting)retries=0
+ if(attempt)stop()
  else attempt++
  audio.autoplay=automatic
  index=(i+stations.length)%stations.length
@@ -229,26 +259,31 @@ function start(i=index,automatic=false){
  const url='https://stream.pbs.gov.tw/live/'+id+'/playlist.m3u8'
  const token=attempt
  wanted=true
- display('連線中…','正在連接警廣直播')
- if(nativeHls) audio.src=url
- else if(window.Hls?.isSupported()){
+ display(reconnecting?'重新連線中…':'連線中…','正在連接警廣直播')
+ if(window.Hls?.isSupported() && !(reconnecting && nativeHls)){
    hls=new Hls()
-   hls.on(Hls.Events.ERROR,(_,data)=>{if(token===attempt && wanted && data.fatal) fail()})
-   hls.loadSource(url)
-   hls.attachMedia(audio)
- }else return stop('無法載入','請重新整理網頁或使用最新版 Safari、Chrome')
- audio.play().catch(error=>{
-   if(token!==attempt || !wanted)return
-   if(error.name==='NotAllowedError'){
-     if(automatic) stop('點一下開始收聽','瀏覽器已擋下自動播放，請點面板或橘色按鈕')
-     else stop('播放受限','請用 Safari 或 Chrome 開啟，或改用警廣官網')
+   hls.on(Hls.Events.ERROR,(_,data)=>{
+     if(token===attempt && wanted && data.fatal)queueMicrotask(()=>{if(token===attempt)fail()})
+   })
+   if(automatic){
+     starting=true
+     hls.once(Hls.Events.MANIFEST_PARSED,()=>{
+       if(token===attempt && wanted && starting)playSource(true)
+     })
    }
-   else fail()
- })
+   hls.attachMedia(audio)
+   hls.loadSource(url)
+   if(automatic)return
+ }else if(nativeHls) audio.src=url
+ else return stop('無法載入','請重新整理網頁或使用最新版 Safari、Chrome')
+ playSource(automatic)
 }
 audio.onplaying=()=>{
  audio.autoplay=false
- if(wanted)display('播放中')
+ if(wanted){
+   starting=false
+   display('播放中')
+ }
 }
 audio.onwaiting=()=>{if(wanted)display('緩衝中…','正在接收直播訊號')}
 audio.onerror=()=>{if(wanted && audio.error)fail()}
@@ -256,14 +291,14 @@ audio.onended=()=>{if(wanted)fail()}
 audio.onpause=()=>{if(wanted && audio.paused && !audio.error)pause()}
 const prev=()=>start(index-1),next=()=>start(index+1)
 $('.screen').onclick=()=>{
- if($('article').classList.contains('ready')) start()
+ if($('article').classList.contains('ready')) resume()
 }
 $('#prev').onclick=prev
 $('#next').onclick=next
-$('#toggle').onclick=()=>wanted?pause():start()
+$('#toggle').onclick=()=>starting?playSource(false):wanted?pause():resume()
 menu.onchange=()=>start(menu.selectedIndex)
 if(session){
- for(const [action,fn] of Object.entries({play:()=>start(),pause,stop:()=>stop(),previoustrack:prev,nexttrack:next})){
+ for(const [action,fn] of Object.entries({play:resume,pause,stop:()=>stop(),previoustrack:prev,nexttrack:next})){
    try{session.setActionHandler(action,fn)}catch{}
  }
 }
@@ -276,12 +311,19 @@ function launch(){
  }
  start(0,true)
 }
-if(nativeHls) launch()
+// Prefer native HLS on Apple devices for background audio.
+if(nativeHls && /Apple/.test(navigator.vendor)) launch()
 else{
  const script=document.createElement('script')
+ const controls=document.querySelectorAll('button,select')
+ controls.forEach(control=>control.disabled=true)
+ function loaded(){
+   controls.forEach(control=>control.disabled=false)
+   launch()
+ }
  script.src='https://cdn.jsdelivr.net/npm/hls.js@1.6.13/dist/hls.min.js'
- script.onload=launch
- script.onerror=()=>stop('無法載入','請重新整理網頁或改用警廣官網')
+ script.onload=loaded
+ script.onerror=loaded
  document.head.append(script)
 }
 </script>
