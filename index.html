@@ -97,7 +97,7 @@ a{color:inherit}
 <p id="hint">播放後可鎖定螢幕繼續收聽</p>
 <a id="backup" hidden target="_blank" rel="noopener">改用警廣官網收聽 ↗</a>
 <footer>依<a href="https://www.pbs.npa.gov.tw/ch/app/programList/list?module=programlist&amp;id=18112" target="_blank" rel="noopener">警廣節目表</a>顯示，實際播出以電臺為準</footer>
-<audio preload="none"></audio>
+<audio autoplay playsinline preload="auto"></audio>
 </main>
 <script>
 const stations=[
@@ -192,6 +192,7 @@ function display(status,message='播放後可鎖定螢幕繼續收聽'){
  if(session) session.playbackState=wanted?'playing':'paused'
 }
 function stop(status='已暫停',message){
+ audio.autoplay=false
  attempt++
  wanted=false
  audio.pause()
@@ -202,6 +203,7 @@ function stop(status='已暫停',message){
  display(status,message)
 }
 function pause(){
+ audio.autoplay=false
  wanted=false
  audio.pause()
  display('已暫停','點播放鍵返回即時直播')
@@ -210,7 +212,9 @@ function fail(){
  stop('連線失敗','請檢查網路，點播放鍵重試或切換頻道')
 }
 function start(i=index,automatic=false){
- stop()
+ if(!automatic || attempt) stop()
+ else attempt++
+ audio.autoplay=automatic
  index=(i+stations.length)%stations.length
  const [id,name,city]=stations[index]
  menu.selectedIndex=index
@@ -242,7 +246,10 @@ function start(i=index,automatic=false){
    else fail()
  })
 }
-audio.onplaying=()=>{if(wanted)display('播放中')}
+audio.onplaying=()=>{
+ audio.autoplay=false
+ if(wanted)display('播放中')
+}
 audio.onwaiting=()=>{if(wanted)display('緩衝中…','正在接收直播訊號')}
 audio.onerror=()=>{if(wanted && audio.error)fail()}
 audio.onended=()=>{if(wanted)fail()}
@@ -260,11 +267,21 @@ if(session){
    try{session.setActionHandler(action,fn)}catch{}
  }
 }
-if(nativeHls) start(0,true)
+// Avoid timing out while the browser defers playback in a background tab.
+function launch(){
+ if(attempt || wanted)return
+ if(document.hidden){
+   document.addEventListener('visibilitychange',launch,{once:true})
+   return
+ }
+ start(0,true)
+}
+if(nativeHls) launch()
 else{
  const script=document.createElement('script')
  script.src='https://cdn.jsdelivr.net/npm/hls.js@1.6.13/dist/hls.min.js'
- script.onload=script.onerror=()=>start(index,true)
+ script.onload=launch
+ script.onerror=()=>stop('無法載入','請重新整理網頁或改用警廣官網')
  document.head.append(script)
 }
 </script>
