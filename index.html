@@ -3,6 +3,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f6f3ea">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./radio-192.png" type="image/png">
 <title>警廣隨身聽</title>
 <style>
 *{box-sizing:border-box}
@@ -69,6 +71,9 @@ a{color:inherit}
 .ready #state:before{background:#ff9056}
 #backup{display:block;text-align:center;padding:12px;font-weight:700}
 #backup[hidden]{display:none}
+#autoplayHelp{font-size:14px;line-height:1.6}
+#autoplayHelp summary{cursor:pointer;text-align:center;padding:10px 0;text-decoration:underline;text-underline-offset:3px}
+#autoplayHelp div{margin:0 4px 10px}
 </style>
 <main>
 <header><span><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="3" fill="currentColor"/><path d="M10 10Q5 16 10 22M22 10Q27 16 22 22M6 6Q-3 16 6 26M26 6Q35 16 26 26"/></svg>警廣隨身聽</span><small>PBS / TW</small></header>
@@ -91,6 +96,11 @@ a{color:inherit}
 </article>
 <label><span><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>切換頻道</span><span id="selected"></span><select aria-label="切換警廣頻道"></select></label>
 <p id="hint">播放後可鎖定螢幕繼續收聽</p>
+<details id="autoplayHelp" hidden>
+<summary>如何讓手機開啟就播放？</summary>
+<div><strong>Android Brave</strong>　到「設定 → 網站設定 → 所有網站」，選擇 std602.github.io，將「自動播放」設為允許，再重新開啟本頁。不同版本的選項可能有差異。</div>
+<div><strong>Android Chrome</strong>　從選單選「加到主畫面」，若有「安裝」選項，請選擇安裝。之後從主畫面開啟警廣隨身聽。若瀏覽器仍限制有聲播放，請點一下播放鍵。</div>
+</details>
 <a id="backup" hidden target="_blank" rel="noopener">改用警廣官網收聽 ↗</a>
 <footer>依<a href="https://www.pbs.npa.gov.tw/ch/app/programList/list?module=programlist&amp;id=18112" target="_blank" rel="noopener">警廣節目表</a>顯示，實際播出以電臺為準</footer>
 <audio autoplay playsinline preload="auto"></audio>
@@ -178,6 +188,7 @@ function display(status,message='播放後可鎖定螢幕繼續收聽'){
  }
  const ready=status==='點一下開始收聽'||status==='播放受限'
  $('article').classList.toggle('ready',ready)
+ $('#autoplayHelp').hidden=!ready || !/Android/i.test(navigator.userAgent)
  $('#backup').hidden=!['播放受限','連線逾時','連線失敗','無法載入'].includes(status)
  $('#backup').href='https://www.pbs.gov.tw/live/index.html?name='+stations[index][0]
  $('article').classList.toggle('busy',wanted && status!=='播放中')

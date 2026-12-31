@@ -1,0 +1,16 @@
+{
+  "name": "警廣隨身聽",
+  "short_name": "警廣隨身聽",
+  "lang": "zh-Hant",
+  "description": "開啟時自動嘗試收聽警廣台南台，支援八個直播頻道。",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f3ea",
+  "theme_color": "#162e38",
+  "icons": [
+    { "src": "radio-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "radio-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
